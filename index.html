@@ -310,5 +310,48 @@ async function signOut() {
     function openProfile(){modal('My activity',`<p class="hint">This demo stores activity only in this browser. Your display name is currently <b>${esc(myName)}</b>.</p><label class="hint">Change display name</label><input id="newname" class="field" value="${esc(myName)}" style="margin:8px 0"><button class="btn" onclick="myName=document.getElementById('newname').value.trim()||'Guest Student';localStorage.setItem('tp_name',myName);closeModal();toast('Display name updated')">Save name</button><div class="detailbox"><b>Tasks you posted</b><p class="hint">${tasks.filter(t=>t.poster===myName).length} task(s)</p></div><div class="detailbox"><b>Tasks you have requested</b><p class="hint">${tasks.filter(t=>t.applicants.some(a=>a.name===myName)).length} request(s)</p></div>`)}
 function toast(s){let t=document.getElementById('toast');t.textContent=s;t.style.display='block';clearTimeout(window.tt);window.tt=setTimeout(()=>t.style.display='none',3200)}
 render();
+
+async function loadTasksFromDatabase() {
+  try {
+    const { data: rows, error } = await supabaseClient
+      .from("tasks")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    const posterIds = [...new Set(rows.map(t => t.poster_id))];
+
+    const { data: profiles, error: profileError } = await supabaseClient
+      .from("profiles")
+      .select("id, display_name")
+      .in("id", posterIds);
+
+    if (profileError) throw profileError;
+
+    tasks = rows.map((t, index) => ({
+      id: Date.parse(t.created_at) + index,
+      dbId: t.id,
+      title: t.title,
+      cat: t.category,
+      desc: t.description,
+      place: t.location,
+      point: t.meeting_point,
+      budget: Number(t.budget_ugx),
+      deadline: new Date(t.deadline_at).toLocaleString(),
+      poster: profiles.find(p => p.id === t.poster_id)?.display_name || "TASKPLUG user",
+      status: t.status.charAt(0).toUpperCase() + t.status.slice(1),
+      applicants: [],
+      created: Date.parse(t.created_at)
+    }));
+
+    render();
+  } catch (error) {
+    console.error("Task loading error:", error);
+    toast("Could not load tasks: " + error.message);
+  }
+}
+
+loadTasksFromDatabase();
 </script>
 </body></html>
