@@ -22,7 +22,7 @@ footer{border-top:1px solid var(--line);padding:25px 0;color:var(--muted);font-s
 </style>
 </head>
 <body>
-<header><div class="shell nav"><div class="brand">TASK<span>PLUG</span> ✦</div><nav class="navlinks"><a href="#browse">Browse tasks</a><a href="#how">How it works</a><a href="#safety">Safety</a></nav><div class="navright"><span class="pill">CAMPUS TASKS, HANDLED</span><button class="btn secondary tiny" onclick="openProfile()">My activity</button><button class="btn tiny" onclick="openPost()">＋ Post a task</button></div></div></header>
+<header><div class="shell nav"><div class="brand">TASK<span>PLUG</span> ✦</div><nav class="navlinks"><a href="#browse">Browse tasks</a><a href="#how">How it works</a><a href="#safety">Safety</a></nav><div class="navright"><span class="pill">CAMPUS TASKS, HANDLED</span><button class="btn secondary tiny" onclick="openAuth()">Sign in / My account</button><button class="btn tiny" onclick="openPost()">＋ Post a task</button></div></div></header>
 <main class="shell">
 <section class="hero"><div><div class="eyebrow">YOUR CAMPUS. YOUR COMMUNITY. YOUR CASH.</div><h1>Got a task? <em>Plug someone in.</em></h1><p>Need notes picked up, a design made, something delivered or an extra pair of hands? Post it. A student accepts. You agree, get it done and pay directly.</p><div class="heroActions"><button class="btn" onclick="openPost()">Post a task · UGX 1,000</button><button class="btn secondary" onclick="document.querySelector('#browse').scrollIntoView({behavior:'smooth'})">Find a task to do ↘</button></div></div><div class="heroBadge"><div class="eyebrow">POSTING FEE</div><strong>UGX 1,000</strong><small>per task · paid by the person posting</small><hr style="border:0;border-top:1px solid #ffffff20;margin:14px 0"><small>Free to browse, apply and create a student profile.</small></div></section>
 <div class="stats"><div class="stat"><b>01 · Post</b><span>Describe what needs doing</span></div><div class="stat"><b>02 · Choose</b><span>Review and accept a helper</span></div><div class="stat"><b>03 · Complete</b><span>Chat, confirm and pay</span></div></div>
@@ -37,7 +37,29 @@ footer{border-top:1px solid var(--line);padding:25px 0;color:var(--muted);font-s
 </main>
 <footer><div class="shell foot"><div><div class="brand">TASK<span>PLUG</span> ✦</div>Campus tasks, handled.</div><div>Prototype v1 · Sample tasks are illustrative, not live offers.</div></div></footer>
 <div class="modalback" id="back" onclick="if(event.target===this)closeModal()"><div class="modal"><div class="modalhead"><h2 id="mtitle">Post a task</h2><button class="close" onclick="closeModal()">×</button></div><div id="mbody"></div></div></div><div class="toast" id="toast"></div>
-<script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>const SUPABASE_URL = "https://jflxllymmnchwhvepmnb.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_HpkWU6PzvXw0dITsSYxktQ_aj9rElMV";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+
+let currentUser = null;
+
+async function loadUserSession() {
+  const { data, error } = await supabaseClient.auth.getSession();
+
+  if (error) {
+    console.error(error);
+    return;
+  }
+
+  currentUser = data.session?.user || null;
+}
+
+loadUserSession();
+  <script>
 const seed=[
 {id:101,title:'Pick up printed notes',cat:'Delivery',desc:'Pick up my printed lecture notes from the print shop and bring them to the library entrance.',place:'Wandegeya',point:'Near the main gate of the library',budget:5000,deadline:'Today, 4:00 PM',poster:'Amina K.',status:'Open',applicants:[],created:Date.now()-40000},
 {id:102,title:'Design a simple event poster',cat:'Creative',desc:'Need a clean Instagram poster for a small student event. I will provide the text and photos.',place:'Makerere',point:'Coordinate online',budget:15000,deadline:'Tomorrow, 12:00 PM',poster:'Brian M.',status:'Open',applicants:[],created:Date.now()-30000},
@@ -81,7 +103,159 @@ let cf=document.getElementById('chatform');if(cf)cf.onsubmit=e=>{e.preventDefaul
 }
 function decide(i,yes){let a=selectedTask.applicants[i];a.state=yes?'Accepted':'Rejected';if(yes){selectedTask.status='Accepted';selectedTask.helper=a.name;selectedTask.messages=selectedTask.messages||[];selectedTask.messages.push({by:'TaskPlug',text:a.name+' was accepted for this task. You can now coordinate here.',time:'System'})}save();drawTask();render();toast(yes?'Helper accepted. Chat is now open.':'Request rejected.')}
 function completeTask(){selectedTask.status='Completed';save();closeModal();render();toast('Task marked completed. Remember to pay your helper directly as agreed.')}
-function openProfile(){modal('My activity',`<p class="hint">This demo stores activity only in this browser. Your display name is currently <b>${esc(myName)}</b>.</p><label class="hint">Change display name</label><input id="newname" class="field" value="${esc(myName)}" style="margin:8px 0"><button class="btn" onclick="myName=document.getElementById('newname').value.trim()||'Guest Student';localStorage.setItem('tp_name',myName);closeModal();toast('Display name updated')">Save name</button><div class="detailbox"><b>Tasks you posted</b><p class="hint">${tasks.filter(t=>t.poster===myName).length} task(s)</p></div><div class="detailbox"><b>Tasks you have requested</b><p class="hint">${tasks.filter(t=>t.applicants.some(a=>a.name===myName)).length} request(s)</p></div>`)}
+supabaseClient.auth.onAuthStateChange((event, session) => {
+  currentUser = session?.user || null;
+
+  if (currentUser) {
+    myName = currentUser.user_metadata?.display_name || currentUser.email;
+    localStorage.setItem("tp_name", myName);
+  }
+});
+
+async function saveUserProfile(user, displayName) {
+  const { error } = await supabaseClient
+    .from("profiles")
+    .upsert({
+      id: user.id,
+      display_name: displayName
+    });
+
+  if (error) throw error;
+}
+
+function openAuth() {
+  if (currentUser) {
+    modal("My account", `
+      <p>Signed in as <b>${esc(currentUser.email)}</b></p>
+      <button class="btn danger" onclick="signOut()">Sign out</button>
+    `);
+    return;
+  }
+
+  modal("Join TaskPlug", `
+    <div class="tabs">
+      <button class="tab active" id="loginTab" onclick="showAuthMode('login')">Log in</button>
+      <button class="tab" id="signupTab" onclick="showAuthMode('signup')">Create account</button>
+    </div>
+
+    <form id="authForm" class="formgrid">
+      <div class="full" id="authNameWrap" style="display:none">
+        <label>Your name *</label>
+        <input class="field" name="name" placeholder="Your name">
+      </div>
+
+      <div class="full">
+        <label>Email address *</label>
+        <input class="field" name="email" type="email" required>
+      </div>
+
+      <div class="full">
+        <label>Password *</label>
+        <input class="field" name="password" type="password" minlength="6" required>
+      </div>
+
+      <div class="full">
+        <button class="btn" id="authSubmit" style="width:100%">Log in</button>
+        <p class="hint" id="authHint">Enter your email and password.</p>
+      </div>
+    </form>
+  `);
+
+  window.authMode = "login";
+  document.getElementById("authForm").onsubmit = submitAuth;
+}
+
+function showAuthMode(mode) {
+  window.authMode = mode;
+
+  const nameInput = document.querySelector("#authNameWrap input");
+  document.getElementById("authNameWrap").style.display =
+    mode === "signup" ? "block" : "none";
+
+  nameInput.required = mode === "signup";
+
+  document.getElementById("authSubmit").textContent =
+    mode === "signup" ? "Create account" : "Log in";
+
+  document.getElementById("loginTab").classList.toggle("active", mode === "login");
+  document.getElementById("signupTab").classList.toggle("active", mode === "signup");
+}
+
+async function submitAuth(e) {
+  e.preventDefault();
+
+  const form = Object.fromEntries(new FormData(e.target));
+  const button = document.getElementById("authSubmit");
+  const hint = document.getElementById("authHint");
+
+  button.disabled = true;
+  button.textContent = "Please wait...";
+
+  try {
+    if (window.authMode === "signup") {
+      const { data, error } = await supabaseClient.auth.signUp({
+        email: form.email,
+        password: form.password,
+        options: {
+          data: { display_name: form.name.trim() }
+        }
+      });
+
+      if (error) throw error;
+
+      if (data.session) {
+        currentUser = data.user;
+        myName = form.name.trim();
+        await saveUserProfile(data.user, myName);
+        localStorage.setItem("tp_name", myName);
+        closeModal();
+        toast("Account created successfully!");
+      } else {
+        closeModal();
+        modal(
+          "Check your email",
+          "<p>Your account was created. Follow the confirmation instructions, then log in.</p>"
+        );
+      }
+    } else {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email: form.email,
+        password: form.password
+      });
+
+      if (error) throw error;
+
+      currentUser = data.user;
+      myName = data.user.user_metadata?.display_name || data.user.email;
+
+      await saveUserProfile(data.user, myName);
+      localStorage.setItem("tp_name", myName);
+
+      closeModal();
+      toast("Welcome back!");
+    }
+  } catch (error) {
+    hint.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent =
+      window.authMode === "signup" ? "Create account" : "Log in";
+  }
+}
+
+async function signOut() {
+  const { error } = await supabaseClient.auth.signOut();
+
+  if (error) {
+    toast(error.message);
+    return;
+  }
+
+  currentUser = null;
+  closeModal();
+  toast("Signed out successfully.");
+}
+    function openProfile(){modal('My activity',`<p class="hint">This demo stores activity only in this browser. Your display name is currently <b>${esc(myName)}</b>.</p><label class="hint">Change display name</label><input id="newname" class="field" value="${esc(myName)}" style="margin:8px 0"><button class="btn" onclick="myName=document.getElementById('newname').value.trim()||'Guest Student';localStorage.setItem('tp_name',myName);closeModal();toast('Display name updated')">Save name</button><div class="detailbox"><b>Tasks you posted</b><p class="hint">${tasks.filter(t=>t.poster===myName).length} task(s)</p></div><div class="detailbox"><b>Tasks you have requested</b><p class="hint">${tasks.filter(t=>t.applicants.some(a=>a.name===myName)).length} request(s)</p></div>`)}
 function toast(s){let t=document.getElementById('toast');t.textContent=s;t.style.display='block';clearTimeout(window.tt);window.tt=setTimeout(()=>t.style.display='none',3200)}
 render();
 </script>
