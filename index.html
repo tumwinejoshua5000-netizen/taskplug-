@@ -85,13 +85,66 @@ function openPost(){modal('Post a task',`<form id="postform" class="formgrid">
 <div><label>Campus / area *</label><select class="field" name="place"><option>Makerere</option><option>Wandegeya</option><option>Kikoni</option><option>Kyambogo</option><option>Other</option></select></div>
 <div class="full"><label>Exact meeting point / task location *</label><input class="field" name="point" required placeholder="e.g. Main library entrance, near the noticeboard"></div>
 <div><label>How much will you pay? (UGX) *</label><input class="field" type="number" name="budget" min="1000" step="500" required placeholder="e.g. 5000"></div>
-<div><label>When should it be done? *</label><input class="field" name="deadline" required placeholder="e.g. Today by 5 PM"></div>
+<div><label>When should it be done? *</label><input class="field" type="datetime-local" name="deadline" required></div>
 <div class="full"><label>Task details *</label><textarea class="field" name="desc" rows="3" maxlength="500" required placeholder="Explain what needs to be done, any requirements and how the helper should contact you."></textarea></div>
-<div class="full"><label>Your display name *</label><input class="field" name="poster" required value="${esc(myName)}" placeholder="Your name"></div>
+<div class="full"><label>Your display name *</label><input class="field" name="poster" required value="${esc(myName)}" readonly></div>
 <div class="full feecheck"><div><b>Task posting fee</b><div class="hint">One-time fee to publish this task</div></div><strong>UGX 1,000</strong></div>
 <div class="full"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" required style="margin-top:3px"> I agree to post a genuine task, communicate respectfully and follow the safety guidelines.</label></div>
 <div class="full"><button class="btn" type="submit" style="width:100%">Continue · Pay UGX 1,000</button><p class="hint">Demo only: payment is simulated. No money is collected and this task is saved locally on this device.</p></div></form>`);
-document.getElementById('postform').onsubmit=e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.id=Date.now();d.budget=Number(d.budget);d.status='Open';d.applicants=[];d.created=Date.now();myName=d.poster;localStorage.setItem('tp_name',myName);tasks.push(d);save();closeModal();render();toast('Demo task posted! Payment gateway needed for live launch.')}}
+document.getElementById('postform').onsubmit = async e => {
+  e.preventDefault();
+
+  if (!currentUser) {
+    toast("Please sign in before posting.");
+    openAuth();
+    return;
+  }
+
+  const d = Object.fromEntries(new FormData(e.target));
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("tasks")
+      .insert({
+        poster_id: currentUser.id,
+        title: d.title,
+        category: d.cat,
+        description: d.desc,
+        location: d.place,
+        meeting_point: d.point,
+        budget_ugx: Number(d.budget),
+        deadline_at: new Date(d.deadline).toISOString()
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    const task = {
+      id: Date.now(),
+      dbId: data.id,
+      title: d.title,
+      cat: d.cat,
+      desc: d.desc,
+      place: d.place,
+      point: d.point,
+      budget: Number(d.budget),
+      deadline: d.deadline,
+      poster: myName,
+      status: "Open",
+      applicants: [],
+      created: Date.now()
+    };
+
+    tasks.push(task);
+    save();
+    closeModal();
+    render();
+    toast("Task successfully published!");
+  } catch (error) {
+    toast("Could not publish task: " + error.message);
+  }
+};}
 function openTask(id){selectedTask=tasks.find(t=>t.id===id);if(!selectedTask)return;drawTask()}
 function drawTask(){let t=selectedTask,ap=t.applicants||[],mine=t.poster===myName;let applicants=mine&&ap.length?`<div class="detailbox"><b>People interested (${ap.length})</b>${ap.map((a,i)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #ffffff18;padding:10px 0"><div><b>${esc(a.name)}</b><div class="hint">${esc(a.note)}</div></div><div>${a.state==='Pending'?`<button class="btn tiny" onclick="decide(${i},true)">Accept</button> <button class="btn danger tiny" onclick="decide(${i},false)">Reject</button>`:`<span class="status">${esc(a.state)}</span>`}</div></div>`).join('')}</div>`:'';
 let apply=(!mine&&t.status==='Open')?`<div class="detailbox"><b>Interested in doing this task?</b><p class="hint">Send a short intro. The task poster can accept or reject your request.</p><form id="applyform"><input class="field" name="name" required placeholder="Your name" value="${esc(myName==='Guest Student'?'':myName)}" style="margin:8px 0"><textarea class="field" name="note" rows="2" required placeholder="Tell the poster why you're a good fit"></textarea><button class="btn purple" style="margin-top:9px">Request this task</button></form></div>`:'';
